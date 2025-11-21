@@ -1,5 +1,6 @@
 import JobApplication from "../models/JobApplication.js";
 import { generateMeetingLink } from '../utils/meetingUtils.js';
+import { emitNotification } from '../utils/socket.js';
 
 // Schedule an interview
 export const scheduleInterview = async (req, res) => {
@@ -76,17 +77,25 @@ export const scheduleInterview = async (req, res) => {
             return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(dt);
         };
 
-        application.notifications.push({
+        const notification = {
             type: 'interview_scheduled',
             recipient: 'candidate',
             message: `An interview has been scheduled for ${formatDateDMY(scheduledAt)} at ${new Date(scheduledAt).toLocaleTimeString()}`,
             createdAt: new Date()
-        });
+        };
+        application.notifications.push(notification);
 
         // Update application status to Interview Scheduled (simplified flow)
         application.status = 'Interview Scheduled';
 
         await application.save();
+
+        // Emit real-time notification to user
+        emitNotification('user', application.userId._id, {
+            _id: application.notifications[application.notifications.length - 1]._id,
+            ...notification,
+            applicationId: application._id
+        });
 
         // Return the newly created interview
         const updatedApplication = await JobApplication.findById(applicationId)
@@ -204,16 +213,27 @@ export const updateInterview = async (req, res) => {
             }
             
             if (message) {
-                application.notifications.push({
+                const notification = {
                     type: 'interview_reminder',
                     recipient: 'candidate',
                     message,
                     createdAt: new Date()
+                };
+                application.notifications.push(notification);
+
+                // Save first to get the notification _id
+                await application.save();
+
+                // Emit real-time notification to user
+                emitNotification('user', application.userId, {
+                    _id: application.notifications[application.notifications.length - 1]._id,
+                    ...notification,
+                    applicationId: application._id
                 });
+            } else {
+                await application.save();
             }
         }
-
-        await application.save();
 
         res.json({ 
             success: true, 
@@ -493,8 +513,6 @@ export const getCompanyNotifications = async (req, res) => {
     try {
         const companyId = req.company._id;
 
-        console.log('Fetching company notifications:', { companyId });
-
         // Find all applications for this company with unread notifications
         const applications = await JobApplication.find({ 
             companyId,
@@ -546,8 +564,6 @@ export const getCompanyNotifications = async (req, res) => {
 export const getUserNotifications = async (req, res) => {
     try {
         const userId = req.user._id;
-
-        console.log('Fetching user notifications:', { userId });
 
         // Find all applications for this user with notifications
         const applications = await JobApplication.find({ 

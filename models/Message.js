@@ -1,101 +1,57 @@
-import mongoose from "mongoose";
+import mongoose from 'mongoose';
 
 const messageSchema = new mongoose.Schema({
-  chatRoom: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'ChatRoom',
-    required: true
-  },
   sender: {
     type: mongoose.Schema.Types.ObjectId,
-    required: true,
-    refPath: 'senderType'
-  },
-  senderType: {
-    type: String,
-    required: true,
-    enum: ['User', 'Company']
+    ref: 'User',
+    required: true
   },
   receiver: {
     type: mongoose.Schema.Types.ObjectId,
-    required: true,
-    refPath: 'receiverType'
+    ref: 'User',
+    required: true
   },
-  receiverType: {
+  application: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'JobApplication',
+    required: true
+  },
+  message: {
     type: String,
     required: true,
-    enum: ['User', 'Company']
+    trim: true
   },
-  messageType: {
+  deliveryStatus: {
     type: String,
-    enum: ['text', 'file', 'image', 'calendar_invite', 'system'],
-    default: 'text'
-  },
-  content: {
-    type: String,
-    required: function() {
-      return this.messageType === 'text' || this.messageType === 'system';
-    }
-  },
-  fileUrl: {
-    type: String,
-    required: function() {
-      return this.messageType === 'file' || this.messageType === 'image';
-    }
-  },
-  fileName: {
-    type: String,
-    required: function() {
-      return this.messageType === 'file';
-    }
-  },
-  fileSize: {
-    type: Number,
-    required: function() {
-      return this.messageType === 'file' || this.messageType === 'image';
-    }
-  },
-  calendarData: {
-    title: String,
-    description: String,
-    startTime: Date,
-    endTime: Date,
-    meetingLink: String
-  },
-  isRead: {
-    type: Boolean,
-    default: false
+    enum: ['sent', 'delivered', 'read'],
+    default: 'sent'
   },
   readAt: {
-    type: Date
-  },
-  isDelivered: {
-    type: Boolean,
-    default: false
+    type: Date,
+    default: null
   },
   deliveredAt: {
-    type: Date
-  },
-  isEdited: {
-    type: Boolean,
-    default: false
-  },
-  editedAt: {
-    type: Date
-  },
-  replyTo: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Message'
+    type: Date,
+    default: null
   }
 }, {
-  timestamps: true
+  timestamps: true // Creates createdAt and updatedAt automatically
 });
 
-// Index for efficient queries
-messageSchema.index({ chatRoom: 1, createdAt: -1 });
-messageSchema.index({ sender: 1 });
-messageSchema.index({ receiver: 1 });
-messageSchema.index({ isRead: 1 });
+// Index for faster queries
+messageSchema.index({ application: 1, createdAt: -1 });
+messageSchema.index({ sender: 1, receiver: 1 });
+messageSchema.index({ receiver: 1, deliveryStatus: 1 });
 
-const Message = mongoose.model("Message", messageSchema);
+// Virtual for message_id
+messageSchema.virtual('message_id').get(function() {
+  return this._id.toString();
+});
+
+// Ensure virtuals are included in JSON
+messageSchema.set('toJSON', { virtuals: true });
+messageSchema.set('toObject', { virtuals: true });
+
+const Message = mongoose.model('Message', messageSchema);
+
 export default Message;

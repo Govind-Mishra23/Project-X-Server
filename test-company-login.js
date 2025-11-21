@@ -31,8 +31,6 @@ async function testCompanyLogin() {
       );
       
       console.log('🎫 Test token:', token);
-      console.log('\n📋 Test this with:');
-      console.log(`curl -X GET "http://localhost:5001/api/chat/room/68d76d0430feb2ce2faf4ac4" -H "Content-Type: application/json" -H "token: ${token}"`);
     }
 
     process.exit(0);

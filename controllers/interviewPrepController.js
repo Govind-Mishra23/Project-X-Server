@@ -475,49 +475,86 @@ Create a realistic interview flow that matches the ${duration}-minute duration.`
         // Parse the mock interview response
         const sections = interviewText.split('\n\n').filter(Boolean);
         
-        let overview = {};
+        let overview = {
+            duration: `${duration} minutes`,
+            format: 'Standard Interview',
+            focusAreas: 'General'
+        };
         let questions = [];
-        let evaluationCriteria = {};
+        let evaluationCriteria = {
+            communication: '',
+            technical: '',
+            problemSolving: '',
+            culturalFit: ''
+        };
         let preparationTips = [];
 
         // Parse overview
         const overviewSection = sections.find(s => s.startsWith('INTERVIEW_OVERVIEW:'));
         if (overviewSection) {
             const lines = overviewSection.split('\n').slice(1);
-            overview = {
-                duration: lines.find(l => l.includes('Duration:'))?.replace('Duration:', '').trim() || duration,
-                format: lines.find(l => l.includes('Format:'))?.replace('Format:', '').trim() || 'Standard',
-                focusAreas: lines.find(l => l.includes('Focus Areas:'))?.replace('Focus Areas:', '').trim() || 'General'
-            };
+            const durationLine = lines.find(l => l.includes('Duration:'));
+            const formatLine = lines.find(l => l.includes('Format:'));
+            const focusLine = lines.find(l => l.includes('Focus Areas:'));
+            
+            if (durationLine) overview.duration = durationLine.replace(/.*Duration:\s*[-]?\s*/i, '').trim();
+            if (formatLine) overview.format = formatLine.replace(/.*Format:\s*[-]?\s*/i, '').trim();
+            if (focusLine) overview.focusAreas = focusLine.replace(/.*Focus Areas:\s*[-]?\s*/i, '').trim();
         }
 
         // Parse questions
         const questionsSection = sections.find(s => s.startsWith('QUESTIONS:'));
         if (questionsSection) {
-            questions = questionsSection
-                .split('\n')
-                .slice(1)
-                .filter(line => line.match(/^\d+\./))
-                .map(line => {
-                    const match = line.match(/^\d+\.\s*(.+?)\s*\(Type:\s*(.+?),\s*Time:\s*(.+?)\)/);
-                    return {
-                        question: match ? match[1].trim() : line.replace(/^\d+\.\s*/, '').trim(),
-                        type: match ? match[2].trim() : 'General',
-                        time: match ? match[3].trim() : '5 min'
-                    };
-                });
+            const lines = questionsSection.split('\n').slice(1).filter(line => line.trim());
+            
+            lines.forEach(line => {
+                // Try to match the full format
+                const fullMatch = line.match(/^\d+\.\s*(.+?)\s*\(Type:\s*(.+?),\s*Time:\s*(.+?)\)/i);
+                if (fullMatch) {
+                    questions.push({
+                        question: fullMatch[1].trim(),
+                        type: fullMatch[2].trim(),
+                        time: fullMatch[3].trim()
+                    });
+                    return;
+                }
+                
+                // Try to match partial format with just type
+                const typeMatch = line.match(/^\d+\.\s*(.+?)\s*\(Type:\s*(.+?)\)/i);
+                if (typeMatch) {
+                    questions.push({
+                        question: typeMatch[1].trim(),
+                        type: typeMatch[2].trim(),
+                        time: '5 min'
+                    });
+                    return;
+                }
+                
+                // Try to match just the numbered question
+                const simpleMatch = line.match(/^\d+\.\s*(.+)/);
+                if (simpleMatch) {
+                    questions.push({
+                        question: simpleMatch[1].trim(),
+                        type: 'General',
+                        time: '5 min'
+                    });
+                }
+            });
         }
 
         // Parse evaluation criteria
         const criteriaSection = sections.find(s => s.startsWith('EVALUATION_CRITERIA:'));
         if (criteriaSection) {
             const lines = criteriaSection.split('\n').slice(1);
-            evaluationCriteria = {
-                communication: lines.find(l => l.includes('Communication Skills:'))?.replace('Communication Skills:', '').trim() || '',
-                technical: lines.find(l => l.includes('Technical Knowledge:'))?.replace('Technical Knowledge:', '').trim() || '',
-                problemSolving: lines.find(l => l.includes('Problem Solving:'))?.replace('Problem Solving:', '').trim() || '',
-                culturalFit: lines.find(l => l.includes('Cultural Fit:'))?.replace('Cultural Fit:', '').trim() || ''
-            };
+            const commLine = lines.find(l => l.match(/Communication Skills:/i));
+            const techLine = lines.find(l => l.match(/Technical Knowledge:/i));
+            const probLine = lines.find(l => l.match(/Problem Solving:/i));
+            const cultLine = lines.find(l => l.match(/Cultural Fit:/i));
+            
+            if (commLine) evaluationCriteria.communication = commLine.replace(/.*Communication Skills:\s*[-]?\s*/i, '').trim();
+            if (techLine) evaluationCriteria.technical = techLine.replace(/.*Technical Knowledge:\s*[-]?\s*/i, '').trim();
+            if (probLine) evaluationCriteria.problemSolving = probLine.replace(/.*Problem Solving:\s*[-]?\s*/i, '').trim();
+            if (cultLine) evaluationCriteria.culturalFit = cultLine.replace(/.*Cultural Fit:\s*[-]?\s*/i, '').trim();
         }
 
         // Parse preparation tips
@@ -532,6 +569,8 @@ Create a realistic interview flow that matches the ${duration}-minute duration.`
         }
 
         console.log('Mock interview generation completed for job title:', jobTitle);
+        console.log('Parsed questions count:', questions.length);
+        console.log('Parsed tips count:', preparationTips.length);
 
         res.json({
             success: true,

@@ -57,7 +57,7 @@ export const getCompanyApplications = async (req, res) => {
         const applications = await JobApplication.find(finalQuery)
             .populate({
                 path: 'userId',
-                select: 'name email profilePicture phone address'
+                select: 'name email image resume phone location experience currentJobTitle currentCompany expectedSalary noticePeriod keySkills education certifications portfolioUrl linkedinUrl githubUrl availability'
             })
             .populate({
                 path: 'jobId',
@@ -86,6 +86,19 @@ export const getCompanyApplications = async (req, res) => {
             currentPage: parseInt(page),
             stats
         });
+
+        // Debug: Log application details
+        if (applications.length > 0) {
+            console.log('Sample application data:', {
+                id: applications[0]._id,
+                applicationDetails: applications[0].applicationDetails,
+                userId: applications[0].userId ? {
+                    name: applications[0].userId.name,
+                    image: applications[0].userId.image,
+                    resume: applications[0].userId.resume
+                } : 'No userId populated'
+            });
+        }
 
         res.json({
             success: true,
@@ -421,11 +434,19 @@ export const updateApplicationStatus = async (req, res) => {
             });
 
             // Add notification for status change
-            application.notifications.push({
+            const notification = {
                 type: 'status_change',
                 recipient: 'candidate',
                 message: `Your application status has been updated to: ${status}${comment ? `. Comment: ${comment}` : ''}`,
                 createdAt: new Date()
+            };
+            application.notifications.push(notification);
+
+            // Emit real-time notification to user
+            emitNotification('user', application.userId, {
+                _id: application.notifications[application.notifications.length - 1]._id,
+                ...notification,
+                applicationId: application._id
             });
         }
 

@@ -211,23 +211,32 @@ export const applyForJob = async (req, res) => {
                 personalInfo: {
                     fullName: applicationDetails?.personalInfo?.fullName || user.name,
                     email: applicationDetails?.personalInfo?.email || user.email,
-                    phone: applicationDetails?.personalInfo?.phone || user.phone || ''
+                    phone: applicationDetails?.personalInfo?.phone || user.phone || '',
+                    location: applicationDetails?.personalInfo?.location || user.location || ''
                 },
                 links: {
-                    linkedinUrl: applicationDetails?.links?.linkedinUrl || '',
-                    githubUrl: applicationDetails?.links?.githubUrl || '',
-                    portfolioUrl: applicationDetails?.links?.portfolioUrl || ''
+                    linkedinUrl: applicationDetails?.links?.linkedinUrl || user.linkedinUrl || '',
+                    githubUrl: applicationDetails?.links?.githubUrl || user.githubUrl || '',
+                    portfolioUrl: applicationDetails?.links?.portfolioUrl || user.portfolioUrl || ''
                 },
+                // Resume and profile image
+                resumeUrl: user.resume || '',
+                profileImage: user.image || '',
                 // Keep minimal professional info for compatibility
                 professionalInfo: {
                     experience: user.experience || 'Not specified',
                     currentJobTitle: user.currentJobTitle || 'Not specified',
-                    currentCompany: user.currentCompany || 'Not specified'
+                    currentCompany: user.currentCompany || 'Not specified',
+                    expectedSalary: user.expectedSalary || '',
+                    noticePeriod: user.noticePeriod || ''
                 },
                 qualifications: {
                     keySkills: user.keySkills || [],
-                    education: user.education || 'Not specified'
-                }
+                    education: user.education || 'Not specified',
+                    certifications: user.certifications || ''
+                },
+                availability: user.availability || 'immediate',
+                coverLetter: applicationDetails?.coverLetter || ''
             }
         };
 

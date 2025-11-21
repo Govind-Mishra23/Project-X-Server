@@ -72,8 +72,7 @@ router.post('/user-applications', async (req, res) => {
       jobTitle: app.jobId?.title || 'Unknown Job',
       companyName: app.companyId?.name || 'Unknown Company',
       status: app.status,
-      appliedAt: app.appliedAt,
-      chatEligible: ['Shortlisted', 'Interview Scheduled', 'Offer Made'].includes(app.status)
+      appliedAt: app.appliedAt
     }));
     
     res.json({

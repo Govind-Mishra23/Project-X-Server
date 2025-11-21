@@ -6,12 +6,26 @@ import Company from "../models/Company.js";
 let io;
 
 export const initializeSocket = (server) => {
+  const allowedOrigins = [
+    process.env.CLIENT_URL,
+    'https://next-hire-peach.vercel.app',
+    'http://localhost:5173',
+    'http://localhost:5174'
+  ].filter(Boolean);
+
   io = new Server(server, {
     cors: {
-      origin: process.env.CLIENT_URL || "http://localhost:5173",
+      origin: (origin, callback) => {
+        // Allow requests with no origin
+        if (!origin) return callback(null, true);
+        
+        // Allow any origin for now to fix connection issues
+        callback(null, true);
+      },
       methods: ["GET", "POST"],
       credentials: true
-    }
+    },
+    transports: ['websocket', 'polling']
   });
 
   // Socket authentication middleware - supports both users and companies
@@ -54,34 +68,33 @@ export const initializeSocket = (server) => {
     }
   });
 
-  io.on("connection", (socket) => {
+  io.on("connection", async (socket) => {
     const userName = socket.user.name;
     const userType = socket.userType;
     console.log(`${userType === 'user' ? '👤' : '🏢'} ${userName} connected (${userType})`);
 
     // Join user/company to their personal room for notifications
-    socket.join(`${userType}_${socket.userId}`);
+    const userRoom = userType === 'user' ? `user_${socket.userId}` : `company_${socket.userId}`;
+    socket.join(userRoom);
+    socket.userRoom = userRoom; // Store for easy access
 
-    // Join chat rooms
-    socket.on("joinChatRoom", (chatRoomId) => {
-      socket.join(`chatroom_${chatRoomId}`);
-      console.log(`${userType === 'user' ? '👤' : '🏢'} ${userName} joined chat room ${chatRoomId}`);
-    });
-
-    // Leave chat rooms
-    socket.on("leaveChatRoom", (chatRoomId) => {
-      socket.leave(`chatroom_${chatRoomId}`);
-      console.log(`${userType === 'user' ? '👤' : '🏢'} ${userName} left chat room ${chatRoomId}`);
-    });
-
-    // Handle typing indicators
-    socket.on("typing", ({ chatRoomId, isTyping }) => {
-      socket.to(`chatroom_${chatRoomId}`).emit("userTyping", {
-        userId: socket.userId,
-        userName: userName,
-        userType: userType,
-        isTyping
+    // Update user online status in database
+    if (userType === 'user') {
+      await User.findByIdAndUpdate(socket.userId, {
+        isOnline: true,
+        socketId: socket.id
       });
+    } else if (userType === 'company') {
+      await Company.findByIdAndUpdate(socket.userId, {
+        isOnline: true,
+        socketId: socket.id
+      });
+    }
+
+    // Notify others that user is online
+    socket.broadcast.emit("user_online", {
+      userId: socket.userId,
+      userType: userType
     });
 
     // Handle online status
@@ -93,47 +106,142 @@ export const initializeSocket = (server) => {
       });
     });
 
-    // Handle video call events (keeping existing functionality)
-    socket.on("callUser", ({ chatRoomId, signalData, to }) => {
-      io.to(`user_${to}`).emit("callUser", {
-        signal: signalData,
-        from: socket.userId,
-        name: userName,
-        chatRoomId
+    // ========== CHAT EVENTS ==========
+
+    // Join a chat room for a specific application
+    socket.on("join_chat", ({ applicationId }) => {
+      socket.join(`chat_${applicationId}`);
+      console.log(`${userName} joined chat for application ${applicationId}`);
+    });
+
+    // Leave a chat room
+    socket.on("leave_chat", ({ applicationId }) => {
+      socket.leave(`chat_${applicationId}`);
+      console.log(`${userName} left chat for application ${applicationId}`);
+    });
+
+    // Send a message
+    socket.on("send_message", async (messageData) => {
+      try {
+        const { applicationId, receiver, message: messageContent } = messageData;
+        
+        // Emit to the application chat room
+        io.to(`chat_${applicationId}`).emit("new_message", {
+          ...messageData,
+          deliveryStatus: 'sent',
+          timestamp: new Date()
+        });
+
+        // Emit delivery confirmation to sender
+        socket.emit("message_sent", {
+          tempId: messageData.tempId,
+          messageId: messageData._id,
+          deliveryStatus: 'sent'
+        });
+
+        // Check if receiver is online and emit delivered status
+        const receiverSocket = await findSocketByUserId(receiver);
+        if (receiverSocket) {
+          io.to(receiverSocket).emit("message_delivered", {
+            messageId: messageData._id,
+            applicationId
+          });
+        }
+      } catch (error) {
+        console.error("Error sending message:", error);
+        socket.emit("message_error", { error: error.message });
+      }
+    });
+
+    // Message delivered confirmation
+    socket.on("message_delivered", ({ messageId, applicationId }) => {
+      // Notify sender that message was delivered
+      io.to(`chat_${applicationId}`).emit("message_status_update", {
+        messageId,
+        deliveryStatus: 'delivered',
+        deliveredAt: new Date()
       });
     });
 
-    socket.on("answerCall", ({ signal, to }) => {
-      io.to(`user_${to}`).emit("callAccepted", {
-        signal,
-        from: socket.userId
+    // Message read confirmation
+    socket.on("message_read", ({ messageId, applicationId }) => {
+      // Notify sender that message was read
+      io.to(`chat_${applicationId}`).emit("message_status_update", {
+        messageId,
+        deliveryStatus: 'read',
+        readAt: new Date()
       });
     });
 
-    socket.on("rejectCall", ({ to }) => {
-      io.to(`user_${to}`).emit("callRejected", {
-        from: socket.userId
+    // Mark all messages as read
+    socket.on("mark_all_read", ({ applicationId, readBy }) => {
+      io.to(`chat_${applicationId}`).emit("all_messages_read", {
+        readBy,
+        applicationId,
+        readAt: new Date()
       });
     });
 
-    socket.on("endCall", ({ to }) => {
-      io.to(`user_${to}`).emit("callEnded", {
-        from: socket.userId
+    // Typing indicator
+    socket.on("typing", ({ applicationId, isTyping, userName }) => {
+      socket.to(`chat_${applicationId}`).emit("user_typing", {
+        userId: socket.userId,
+        userName: userName || socket.user.name,
+        isTyping,
+        applicationId
       });
+    });
+
+    // Handle notification read event
+    socket.on("notification_read", ({ notificationId }) => {
+      // Just acknowledge - the HTTP request already updated the DB
+      socket.emit("notification_read_ack", { notificationId });
     });
 
     // Handle disconnection
-    socket.on("disconnect", () => {
+    socket.on("disconnect", async () => {
       console.log(`${userType === 'user' ? '👤' : '🏢'} ${userName} disconnected`);
-      socket.broadcast.emit("userOnlineStatus", {
+      
+      // Update user offline status in database
+      const lastSeenTime = new Date();
+      if (userType === 'user') {
+        await User.findByIdAndUpdate(socket.userId, {
+          isOnline: false,
+          lastSeen: lastSeenTime,
+          socketId: null
+        });
+      } else if (userType === 'company') {
+        await Company.findByIdAndUpdate(socket.userId, {
+          isOnline: false,
+          lastSeen: lastSeenTime,
+          socketId: null
+        });
+      }
+
+      // Notify others that user is offline
+      socket.broadcast.emit("user_offline", {
         userId: socket.userId,
         userType: userType,
-        status: "offline"
+        lastSeen: lastSeenTime
       });
     });
   });
 
   return io;
+};
+
+// Helper function to find socket ID by user ID
+const findSocketByUserId = async (userId) => {
+  const userSockets = await io.fetchSockets();
+  const socket = userSockets.find(s => s.userId === userId.toString());
+  return socket ? socket.id : null;
+};
+
+// Emit notification to a specific user or company
+export const emitNotification = (recipientType, recipientId, notification) => {
+  if (!io) return;
+  const room = recipientType === 'user' ? `user_${recipientId}` : `company_${recipientId}`;
+  io.to(room).emit("new_notification", notification);
 };
 
 export const getIO = () => {

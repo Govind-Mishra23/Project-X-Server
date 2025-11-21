@@ -50,8 +50,25 @@ const JobApplicationSchema = new mongoose.Schema({
             portfolioUrl: { type: String }
         },
         
-        // Resume information
+        // Resume and profile information
         resumeUrl: { type: String },
+        profileImage: { type: String },
+        
+        // Professional Information
+        professionalInfo: {
+            experience: { type: String },
+            currentJobTitle: { type: String },
+            currentCompany: { type: String },
+            expectedSalary: { type: String },
+            noticePeriod: { type: String }
+        },
+        
+        // Qualifications
+        qualifications: {
+            keySkills: [{ type: String }],
+            education: { type: String },
+            certifications: { type: String }
+        },
         
         // Additional application data
         coverLetter: { type: String },

@@ -106,6 +106,57 @@ export const getCompanyData = async (req, res) => {
 
 }
 
+// Update Company Profile
+export const updateCompanyProfile = async (req, res) => {
+    try {
+        console.log('📝 Update profile request received');
+        console.log('Request body:', req.body);
+        console.log('Company ID:', req.company?._id);
+        
+        const companyId = req.company._id;
+        const { name, email, phone, website, address, description } = req.body;
+
+        // Find and update company
+        const company = await Company.findById(companyId);
+
+        if (!company) {
+            console.log('❌ Company not found');
+            return res.json({ success: false, message: 'Company not found' });
+        }
+
+        // Update fields
+        if (name) company.name = name;
+        if (email) company.email = email;
+        if (phone) company.phone = phone;
+        if (website) company.website = website;
+        if (address) company.address = address;
+        if (description) company.description = description;
+
+        await company.save();
+
+        console.log('✅ Profile updated successfully');
+
+        res.json({ 
+            success: true, 
+            message: 'Profile updated successfully',
+            company: {
+                _id: company._id,
+                name: company.name,
+                email: company.email,
+                phone: company.phone,
+                website: company.website,
+                address: company.address,
+                description: company.description,
+                image: company.image
+            }
+        });
+
+    } catch (error) {
+        console.error('❌ Error updating profile:', error);
+        res.json({ success: false, message: error.message });
+    }
+};
+
 // Post New Job
 export const postJob = async (req, res) => {
 

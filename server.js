@@ -15,6 +15,7 @@ import interviewRoutes from './routes/interviewRoutes.js'
 import interviewPrepRoutes from './routes/interviewPrepRoutes.js'
 import careerRoadmapRoutes from './routes/careerRoadmapRoutes.js'
 import debugRoutes from './routes/debugRoutes.js'
+import chatRoutes from './routes/chatRoutes.js'
 
 // Initialize Express
 const app = express()
@@ -24,38 +25,36 @@ const server = createServer(app)
 const io = initializeSocket(server)
 
 // Middlewares
-app.use(cors({
-    origin: ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174', 'http://127.0.0.1:3000'],
+const allowedOrigins = [
+    process.env.CLIENT_URL,
+    'https://next-hire-peach.vercel.app',
+    'https://next-hire-peach.vercel.app/',
+    'http://localhost:5173',
+    'http://localhost:5174'
+].filter(Boolean);
+
+const corsOptions = {
+    origin: function (origin, callback) {
+        // Allow requests with no origin (like mobile apps or curl requests)
+        if (!origin) return callback(null, true);
+        
+        // Check if origin is in allowed list or allow it anyway for debugging
+        if (allowedOrigins.some(o => origin.startsWith(o)) || allowedOrigins.indexOf(origin) !== -1) {
+            callback(null, true);
+        } else {
+            console.log('⚠️ CORS allowed (permissive):', origin);
+            callback(null, true);
+        }
+    },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'token'],
     optionsSuccessStatus: 200
-}))
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions)); // Handle preflight requests
 app.use(express.json())
-
-// Global request logging
-app.use((req, res, next) => {
-    if (req.path.includes('/api/chat')) {
-        console.log('🌐 GLOBAL: Chat request received');
-        console.log('📋 Method:', req.method);
-        console.log('🛣️ Path:', req.path);
-        console.log('📍 Full URL:', req.url);
-        console.log('🔐 Auth header:', req.headers.authorization ? 'Present' : 'Missing');
-    }
-    next();
-});
-
-// All request logging for debugging
-app.use((req, res, next) => {
-    if (req.path.includes('/api/chat')) {
-        console.log('🔍 ALL CHAT REQUESTS - Before any routes');
-        console.log('  Method:', req.method);
-        console.log('  Original URL:', req.originalUrl);
-        console.log('  Path:', req.path);
-        console.log('  Base URL:', req.baseUrl);
-    }
-    next();
-});
 
 // Database connection state tracking
 let dbInitialized = false
@@ -107,7 +106,7 @@ app.use('/api/ats', ensureDbConnection)
 app.use('/api/interviews', ensureDbConnection)
 app.use('/api/interview-prep', ensureDbConnection)
 app.use('/api/career-roadmap', ensureDbConnection)
-// Chat API disabled: middleware removed to deactivate chat endpoints
+app.use('/api/chat', ensureDbConnection)
 
 // Routes
 app.get('/', (req, res) => res.send("API Working"))
@@ -134,8 +133,8 @@ app.use('/api/ats', atsRoutes)
 app.use('/api/interviews', interviewRoutes)
 app.use('/api/interview-prep', interviewPrepRoutes)
 app.use('/api/career-roadmap', careerRoadmapRoutes)
-// Chat routes disabled to remove chat API surface
 app.use('/api/debug', debugRoutes)
+app.use('/api/chat', chatRoutes)
 
 // Setup Sentry error handler
 Sentry.setupExpressErrorHandler(app);

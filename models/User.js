@@ -33,6 +33,20 @@ const userSchema = new mongoose.Schema({
         type: String, 
         enum: ['immediate', '1-week', '2-weeks', '1-month', 'flexible'],
         default: 'immediate'
+    },
+    
+    // Chat and Presence fields
+    lastSeen: {
+        type: Date,
+        default: Date.now
+    },
+    isOnline: {
+        type: Boolean,
+        default: false
+    },
+    socketId: {
+        type: String,
+        default: null
     }
 }, {
     timestamps: true
