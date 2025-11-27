@@ -6,26 +6,27 @@ import Company from "../models/Company.js";
 let io;
 
 export const initializeSocket = (server) => {
+  // Parse CLIENT_URL in case it contains multiple comma-separated URLs
+  const clientUrls = process.env.CLIENT_URL 
+    ? process.env.CLIENT_URL.split(',').map(url => url.trim())
+    : [];
+
   const allowedOrigins = [
-    process.env.CLIENT_URL,
-    'https://next-hire-peach.vercel.app',
-    'http://localhost:5173',
-    'http://localhost:5174'
+    ...clientUrls,
+    "https://next-hire-peach.vercel.app",
+    "https://next-hire-peach.vercel.app/",
+    "http://localhost:5173",
+    "http://localhost:5174"
   ].filter(Boolean);
+
+  console.log('Socket.IO Allowed Origins:', allowedOrigins);
 
   io = new Server(server, {
     cors: {
-      origin: (origin, callback) => {
-        // Allow requests with no origin
-        if (!origin) return callback(null, true);
-        
-        // Allow any origin for now to fix connection issues
-        callback(null, true);
-      },
+      origin: allowedOrigins,
       methods: ["GET", "POST"],
       credentials: true
-    },
-    transports: ['websocket', 'polling']
+    }
   });
 
   // Socket authentication middleware - supports both users and companies

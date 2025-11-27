@@ -1,16 +1,17 @@
 import Job from "../models/Job.js"
 import JobApplication from "../models/JobApplication.js"
 import mongoose from "mongoose"
+import { emitNotification } from "../utils/socket.js"
 
 // Get company applications with enhanced filtering and search
 export const getCompanyApplications = async (req, res) => {
     try {
         console.log('Fetching company applications...');
         const companyId = req.company._id;
-        const { 
-            status, 
-            priority, 
-            jobId, 
+        const {
+            status,
+            priority,
+            jobId,
             search,
             sortBy = 'appliedAt',
             sortOrder = 'desc',
@@ -20,19 +21,19 @@ export const getCompanyApplications = async (req, res) => {
 
         // Build filter query
         const filter = { companyId };
-        
+
         if (status && status !== 'all') {
             filter.status = status;
         }
-        
+
         if (priority && priority !== 'all') {
             filter.priority = priority;
         }
-        
+
         if (jobId) {
             filter.jobId = jobId;
         }
-        
+
         // Search functionality
         let searchQuery = {};
         if (search && search.trim() !== '') {
@@ -46,7 +47,7 @@ export const getCompanyApplications = async (req, res) => {
         }
 
         const finalQuery = { ...filter, ...searchQuery };
-        
+
         console.log('Query filters:', finalQuery);
         console.log('Sort options:', { [sortBy]: sortOrder === 'desc' ? -1 : 1 });
 
@@ -114,9 +115,9 @@ export const getCompanyApplications = async (req, res) => {
 
     } catch (error) {
         console.error('Error fetching company applications:', error);
-        res.json({ 
-            success: false, 
-            message: 'Failed to fetch applications' 
+        res.json({
+            success: false,
+            message: 'Failed to fetch applications'
         });
     }
 };
@@ -129,7 +130,7 @@ export const createJob = async (req, res) => {
         console.log('Headers:', req.headers);
         console.log('Body:', req.body);
         console.log('Company auth:', req.company ? req.company._id : 'Not authenticated');
-        
+
         // Check if body is empty or undefined
         if (!req.body) {
             console.log('Empty request body');
@@ -144,9 +145,9 @@ export const createJob = async (req, res) => {
         // Check required fields
         if (!title || !description || !location || !category || !level || salary === undefined) {
             console.log('Missing required fields');
-            return res.json({ 
-                success: false, 
-                message: 'Please fill all required fields: title, description, location, category, level, and salary' 
+            return res.json({
+                success: false,
+                message: 'Please fill all required fields: title, description, location, category, level, and salary'
             });
         }
 
@@ -167,7 +168,7 @@ export const createJob = async (req, res) => {
         };
 
         console.log('Creating job with data:', jobData);
-        
+
         const newJob = new Job(jobData);
         await newJob.save();
 
@@ -184,12 +185,12 @@ export const createJob = async (req, res) => {
 export const getJobs = async (req, res) => {
     try {
         const { search, location, category, level } = req.query;
-        
+
         console.log('Fetching jobs with query:', req.query);
-        
+
         // Build query object - Use 'visible' not 'visibility'
         let query = { visible: true }; // Only show visible jobs
-        
+
         if (search) {
             query.$or = [
                 { title: { $regex: search, $options: 'i' } },
@@ -197,15 +198,15 @@ export const getJobs = async (req, res) => {
                 { 'companyId.name': { $regex: search, $options: 'i' } }
             ];
         }
-        
+
         if (location) {
             query.location = { $regex: location, $options: 'i' };
         }
-        
+
         if (category) {
             query.category = category;
         }
-        
+
         if (level) {
             query.level = level;
         }
@@ -219,7 +220,7 @@ export const getJobs = async (req, res) => {
         console.log('Jobs found:', jobs.length);
 
         res.json({ success: true, jobs });
-        
+
     } catch (error) {
         console.error('Error fetching jobs:', error);
         res.json({ success: false, message: 'Failed to fetch jobs' });
@@ -231,13 +232,13 @@ export const getJobById = async (req, res) => {
     try {
         const { id } = req.params;
         const job = await Job.findById(id).populate('companyId', 'name email image');
-        
+
         if (!job) {
             return res.json({ success: false, message: 'Job not found' });
         }
-        
+
         res.json({ success: true, job });
-        
+
     } catch (error) {
         console.error('Error fetching job:', error);
         res.json({ success: false, message: 'Failed to fetch job' });
@@ -249,7 +250,7 @@ export const getCompanyJobs = async (req, res) => {
     try {
         console.log('getCompanyJobs function called');
         console.log('Company from req:', req.company?._id);
-        
+
         if (!req.company || !req.company._id) {
             console.log('No company found in request');
             return res.json({ success: false, message: 'Company not authenticated' });
@@ -268,7 +269,7 @@ export const getCompanyJobs = async (req, res) => {
         const jobsWithApplications = await Promise.all(jobs.map(async (job) => {
             const applicationCount = await JobApplication.countDocuments({ jobId: job._id });
             console.log(`Job ${job._id}: ${applicationCount} applications`);
-            
+
             return {
                 ...job,
                 applicationCount
@@ -277,9 +278,9 @@ export const getCompanyJobs = async (req, res) => {
 
         console.log('Jobs with application counts calculated');
 
-        res.json({ 
-            success: true, 
-            jobs: jobsWithApplications 
+        res.json({
+            success: true,
+            jobs: jobsWithApplications
         });
 
     } catch (error) {
@@ -297,7 +298,7 @@ export const toggleJobVisibility = async (req, res) => {
         console.log('Toggle visibility for job:', id, 'by company:', companyId);
 
         const job = await Job.findOne({ _id: id, companyId });
-        
+
         if (!job) {
             return res.json({ success: false, message: 'Job not found or unauthorized' });
         }
@@ -307,8 +308,8 @@ export const toggleJobVisibility = async (req, res) => {
 
         console.log('Job visibility toggled to:', job.visible);
 
-        res.json({ 
-            success: true, 
+        res.json({
+            success: true,
             message: `Job ${job.visible ? 'made visible' : 'hidden'}`,
             visibility: job.visible
         });
@@ -328,15 +329,15 @@ export const deleteJob = async (req, res) => {
         console.log('Deleting job:', id, 'by company:', companyId);
 
         const job = await Job.findOneAndDelete({ _id: id, companyId });
-        
+
         if (!job) {
             return res.json({ success: false, message: 'Job not found or unauthorized' });
         }
 
         console.log('Job deleted successfully');
 
-        res.json({ 
-            success: true, 
+        res.json({
+            success: true,
             message: 'Job deleted successfully'
         });
 
@@ -360,28 +361,28 @@ export const updateApplicationStatus = async (req, res) => {
         console.log('Company ID:', companyId);
         console.log('Company object:', req.company);
         console.log('Headers:', req.headers);
-        
+
         if (!companyId) {
             console.log('❌ No company ID found - authentication may have failed');
-            return res.json({ 
-                success: false, 
-                message: 'Authentication failed - no company found' 
+            return res.json({
+                success: false,
+                message: 'Authentication failed - no company found'
             });
         }
 
         // Validate ObjectId format
         if (!mongoose.Types.ObjectId.isValid(applicationId)) {
             console.log('❌ Invalid application ID format:', applicationId);
-            return res.json({ 
-                success: false, 
-                message: 'Invalid application ID format' 
+            return res.json({
+                success: false,
+                message: 'Invalid application ID format'
             });
         }
 
         // Valid status options for simplified pipeline (Recruiter-Only Updates)
         const validStatuses = [
             'Application Submitted',
-            'Under Review', 
+            'Under Review',
             'Shortlisted',
             'Interview Scheduled',
             'Offer Made',
@@ -389,17 +390,17 @@ export const updateApplicationStatus = async (req, res) => {
         ];
 
         if (status && !validStatuses.includes(status)) {
-            return res.json({ 
-                success: false, 
-                message: `Invalid status. Valid options: ${validStatuses.join(', ')}` 
+            return res.json({
+                success: false,
+                message: `Invalid status. Valid options: ${validStatuses.join(', ')}`
             });
         }
 
         console.log('🔍 Searching for application with:', { _id: applicationId, companyId });
-        
-        const application = await JobApplication.findOne({ 
-            _id: applicationId, 
-            companyId 
+
+        const application = await JobApplication.findOne({
+            _id: applicationId,
+            companyId
         });
 
         console.log('📝 Application found:', !!application);
@@ -413,9 +414,9 @@ export const updateApplicationStatus = async (req, res) => {
 
         if (!application) {
             console.log('❌ Application not found for company:', companyId);
-            return res.json({ 
-                success: false, 
-                message: 'Application not found or you do not have permission to update it' 
+            return res.json({
+                success: false,
+                message: 'Application not found or you do not have permission to update it'
             });
         }
 
@@ -423,7 +424,7 @@ export const updateApplicationStatus = async (req, res) => {
         const oldStatus = application.status;
         if (status) application.status = status;
         if (priority) application.priority = priority;
-        
+
         // Add to status history with comment
         if (status && status !== oldStatus) {
             application.statusHistory.push({
@@ -459,8 +460,8 @@ export const updateApplicationStatus = async (req, res) => {
             .populate('jobId', 'title location category');
 
         console.log('Application status updated successfully');
-        res.json({ 
-            success: true, 
+        res.json({
+            success: true,
             message: 'Application status updated successfully',
             application: updatedApplication
         });
@@ -470,13 +471,13 @@ export const updateApplicationStatus = async (req, res) => {
         console.error('Error details:', {
             message: error.message,
             stack: error.stack,
-            applicationId: applicationId,
+            applicationId: req.params?.applicationId,
             companyId: req.company?._id,
             requestBody: req.body
         });
-        res.json({ 
-            success: false, 
-            message: `Failed to update application status: ${error.message}` 
+        res.json({
+            success: false,
+            message: `Failed to update application status: ${error.message}`
         });
     }
 };
@@ -485,15 +486,15 @@ export const updateApplicationStatus = async (req, res) => {
 export const debugJobs = async (req, res) => {
     try {
         console.log('Debug: Fetching all jobs from database...');
-        
+
         const allJobs = await Job.find({}).populate('companyId', 'name email image');
         const visibleJobs = await Job.find({ visible: true }).populate('companyId', 'name email image');
-        
+
         console.log('Debug: Total jobs in database:', allJobs.length);
         console.log('Debug: Visible jobs in database:', visibleJobs.length);
-        
-        res.json({ 
-            success: true, 
+
+        res.json({
+            success: true,
             debug: {
                 totalJobs: allJobs.length,
                 visibleJobs: visibleJobs.length,
@@ -501,7 +502,7 @@ export const debugJobs = async (req, res) => {
                 visibleJobsData: visibleJobs
             }
         });
-        
+
     } catch (error) {
         console.error('Debug error:', error);
         res.json({ success: false, message: 'Debug failed: ' + error.message });

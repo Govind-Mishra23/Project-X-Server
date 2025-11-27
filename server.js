@@ -21,31 +21,24 @@ import chatRoutes from './routes/chatRoutes.js'
 const app = express()
 const server = createServer(app)
 
-// Initialize Socket.IO
-const io = initializeSocket(server)
+// Middlewares - MUST be set up BEFORE Socket.IO initialization
+// Parse CLIENT_URL in case it contains multiple comma-separated URLs
+const clientUrls = process.env.CLIENT_URL 
+    ? process.env.CLIENT_URL.split(',').map(url => url.trim())
+    : [];
 
-// Middlewares
 const allowedOrigins = [
-    process.env.CLIENT_URL,
+    ...clientUrls,
     'https://next-hire-peach.vercel.app',
     'https://next-hire-peach.vercel.app/',
     'http://localhost:5173',
     'http://localhost:5174'
 ].filter(Boolean);
 
+console.log('Allowed Origins:', allowedOrigins);
+
 const corsOptions = {
-    origin: function (origin, callback) {
-        // Allow requests with no origin (like mobile apps or curl requests)
-        if (!origin) return callback(null, true);
-        
-        // Check if origin is in allowed list or allow it anyway for debugging
-        if (allowedOrigins.some(o => origin.startsWith(o)) || allowedOrigins.indexOf(origin) !== -1) {
-            callback(null, true);
-        } else {
-            console.log('⚠️ CORS allowed (permissive):', origin);
-            callback(null, true);
-        }
-    },
+    origin: allowedOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'token'],
@@ -55,6 +48,9 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions)); // Handle preflight requests
 app.use(express.json())
+
+// Initialize Socket.IO - AFTER CORS middleware
+const io = initializeSocket(server)
 
 // Database connection state tracking
 let dbInitialized = false
