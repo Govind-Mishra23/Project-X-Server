@@ -444,11 +444,16 @@ export const updateApplicationStatus = async (req, res) => {
             application.notifications.push(notification);
 
             // Emit real-time notification to user
-            emitNotification('user', application.userId, {
-                _id: application.notifications[application.notifications.length - 1]._id,
-                ...notification,
-                applicationId: application._id
-            });
+            try {
+                emitNotification('user', application.userId, {
+                    _id: application.notifications[application.notifications.length - 1]._id,
+                    ...notification,
+                    applicationId: application._id
+                });
+            } catch (socketError) {
+                console.error('❌ Failed to emit socket notification:', socketError);
+                // Don't fail the request just because socket failed
+            }
         }
 
         // Save without validation to avoid required field issues during status updates

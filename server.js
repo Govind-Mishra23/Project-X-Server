@@ -23,7 +23,7 @@ const server = createServer(app)
 
 // Middlewares - MUST be set up BEFORE Socket.IO initialization
 // Parse CLIENT_URL in case it contains multiple comma-separated URLs
-const clientUrls = process.env.CLIENT_URL 
+const clientUrls = process.env.CLIENT_URL
     ? process.env.CLIENT_URL.split(',').map(url => url.trim())
     : [];
 
@@ -85,9 +85,9 @@ const ensureDbConnection = async (req, res, next) => {
             console.error('❌ Database connection failed in middleware:', error.message)
             console.error('❌ Database error details:', error)
             Sentry.captureException(error)
-            return res.status(500).json({ 
-                success: false, 
-                message: 'Database connection failed' 
+            return res.status(500).json({
+                success: false,
+                message: 'Database connection failed'
             })
         }
     }
@@ -120,7 +120,7 @@ app.get('/health', (req, res) => {
     })
 })
 app.get("/debug-sentry", function mainHandler(req, res) {
-  throw new Error("My first Sentry error!");
+    throw new Error("My first Sentry error!");
 });
 app.use('/api/company', companyRoutes)
 app.use('/api/jobs', jobRoutes)
@@ -134,6 +134,23 @@ app.use('/api/chat', chatRoutes)
 
 // Setup Sentry error handler
 Sentry.setupExpressErrorHandler(app);
+
+// Global Error Handler - MUST be after Sentry
+app.use((err, req, res, next) => {
+    console.error('❌ Unhandled Error:', err);
+    console.error('Stack:', err.stack);
+
+    // If headers already sent, delegate to default Express error handler
+    if (res.headersSent) {
+        return next(err);
+    }
+
+    res.status(500).json({
+        success: false,
+        message: 'Internal Server Error',
+        error: process.env.NODE_ENV === 'development' ? err.message : undefined
+    });
+});
 
 // Start the server
 const PORT = process.env.PORT || 5001
